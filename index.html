@@ -253,6 +253,20 @@
     gap: 6px;
     align-items: center;
   }
+  .lote-row.com-r{ grid-template-columns: 1fr 78px 64px 30px; }
+  .select-rpalete{
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    padding: 10px 6px;
+    outline: none;
+    height: 40px;
+  }
+  #m1-rpalete{ font-size: 14px; padding: 11px 10px; }
+  .select-rpalete:focus{ border-color: var(--steel); }
   .lote-row .lote-index{
     position: relative;
   }
@@ -537,6 +551,11 @@
           <input type="number" id="caixas" min="0" step="1" placeholder="ex.: 500">
         </div>
 
+        <div class="field" id="m1-rpalete-field" style="display:none;">
+          <label class="field-label">R por palete <span class="hint">(só afeta o visual do rack)</span></label>
+          <select id="m1-rpalete" class="select-rpalete"></select>
+        </div>
+
         <button class="btn-calc" id="btn-calcular">Calcular R</button>
       </div>
 
@@ -658,12 +677,24 @@
   // aqui e reaparecerá automaticamente na interface.
   // ---------------------------------------------------------------
   const FORMATOS = {
-    "1000ml": { nome: "1000 ml", unidadesPorCaixa: 6, rPorPalete: 5, garrafasPorR: 217 },
-    "414ml":  { nome: "414 ml",  unidadesPorCaixa: 12, rPorPalete: 8, garrafasPorR: 440 },
+    "1000ml": { nome: "1000 ml", unidadesPorCaixa: 6, rPorPalete: 5, rPorPaleteOpcoes: [5, 7], garrafasPorR: 217 },
+    "414ml":  { nome: "414 ml",  unidadesPorCaixa: 12, rPorPalete: 8, rPorPaleteOpcoes: [8], garrafasPorR: 440 },
   };
 
   // Estado de formato selecionado por módulo (cada aba tem sua própria seleção)
   const estadoFormato = { m1: "1000ml", m2: "1000ml", m3: "1000ml" };
+  // R por palete escolhido no Módulo 1 (o palete de 1000 ml pode ter 5 ou 7 R)
+  const estadoRPalete = { m1: FORMATOS["1000ml"].rPorPalete };
+
+  function renderRPaleteM1(){
+    const f = FORMATOS[estadoFormato.m1];
+    const field = document.getElementById("m1-rpalete-field");
+    const sel = document.getElementById("m1-rpalete");
+    estadoRPalete.m1 = f.rPorPalete;
+    sel.innerHTML = f.rPorPaleteOpcoes.map(o =>
+      `<option value="${o}" ${o === f.rPorPalete ? "selected" : ""}>${o} R por palete</option>`).join("");
+    field.style.display = f.rPorPaleteOpcoes.length > 1 ? "block" : "none";
+  }
 
   // ---------- renderiza os seletores de formato (reutilizável entre módulos) ----------
   function renderFormatOptions(containerId, moduloKey, onChange){
@@ -704,12 +735,13 @@
   function resetOutputM1(){
     document.getElementById("output-panel").innerHTML = EMPTY_STATE_M1;
     document.getElementById("caixas").value = "";
+    renderRPaleteM1();
   }
   function resetOutputM2(){
     document.getElementById("output-panel-m2").innerHTML = EMPTY_STATE_M2;
     document.getElementById("m2-r-sobra").value = "";
     document.getElementById("m2-garrafas-retorno").value = "";
-    lotesM2 = [{ codigo: "", paletes: "" }];
+    lotesM2 = [novoLoteM2()];
     renderLotesM2();
   }
   function resetOutputM3(){
@@ -722,6 +754,7 @@
   }
 
   renderFormatOptions("format-options", "m1", resetOutputM1);
+  renderRPaleteM1();
   renderFormatOptions("format-options-m2", "m2", resetOutputM2);
   renderFormatOptions("format-options-m3", "m3", resetOutputM3);
 
@@ -736,8 +769,8 @@
 
   // ---------- renderiza o rack visual (elemento de assinatura) ----------
   // formato: objeto de FORMATOS · rCount: quantidade de R a representar no rack
-  function renderRack(formato, rCount){
-    const porPalete = formato.rPorPalete;
+  function renderRack(formato, rCount, rPorPaleteEscolhido){
+    const porPalete = rPorPaleteEscolhido || formato.rPorPalete;
     const paletesCompletos = Math.floor(rCount / porPalete);
     const resto = rCount % porPalete;
     const totalPaletes = paletesCompletos + (resto > 0 ? 1 : 0);
@@ -783,9 +816,16 @@
         <div class="step"><span>Arredondado p/ cima</span><span>${rNecessario} R</span></div>
       </div>
 
-      ${renderRack(formato, rNecessario)}
+      ${renderRack(formato, rNecessario, estadoRPalete.m1)}
     `;
   }
+
+  document.getElementById("m1-rpalete").addEventListener("change", (e) => {
+    estadoRPalete.m1 = parseInt(e.target.value, 10);
+    if(document.querySelector("#output-panel .result-hero")){
+      document.getElementById("btn-calcular").click();
+    }
+  });
 
   document.getElementById("btn-calcular").addEventListener("click", () => {
     const caixasInput = document.getElementById("caixas");
@@ -814,24 +854,34 @@
   //   A sobra de R e o retorno de garrafas do dia anterior são
   //   aplicados somente ao ÚLTIMO lote da lista.
   // ---------------------------------------------------------------
-  let lotesM2 = [{ codigo: "", paletes: "" }];
+  function novoLoteM2(){
+    return { codigo: "", paletes: "", rPorPalete: FORMATOS[estadoFormato.m2].rPorPalete };
+  }
+  let lotesM2 = [novoLoteM2()];
 
   const lotesListEl = document.getElementById("m2-lotes-list");
   function renderLotesM2(){
     lotesListEl.innerHTML = "";
+    const opcoesR = FORMATOS[estadoFormato.m2].rPorPaleteOpcoes;
+    const comSeletorR = opcoesR.length > 1;
     lotesM2.forEach((lote, i) => {
       const row = document.createElement("div");
-      row.className = "lote-row";
+      row.className = "lote-row" + (comSeletorR ? " com-r" : "");
+      const seletorR = comSeletorR ? `
+        <select class="select-rpalete" data-idx="${i}" data-field="rPorPalete" title="R por palete deste lote">
+          ${opcoesR.map(o => `<option value="${o}" ${Number(lote.rPorPalete) === o ? "selected" : ""}>${o} R</option>`).join("")}
+        </select>` : "";
       row.innerHTML = `
         <input type="text" placeholder="Código do lote (ex.: LOTE-A)" value="${lote.codigo}" data-idx="${i}" data-field="codigo">
         <input type="number" min="0" step="1" placeholder="Paletes" value="${lote.paletes}" data-idx="${i}" data-field="paletes">
+        ${seletorR}
         <button type="button" class="btn-remove-lote" data-idx="${i}" ${lotesM2.length === 1 ? "disabled" : ""}>&times;</button>
       `;
       lotesListEl.appendChild(row);
     });
 
-    lotesListEl.querySelectorAll("input").forEach(input => {
-      input.addEventListener("input", (e) => {
+    lotesListEl.querySelectorAll("input, select").forEach(input => {
+      input.addEventListener(input.tagName === "SELECT" ? "change" : "input", (e) => {
         const idx = Number(e.target.dataset.idx);
         const field = e.target.dataset.field;
         lotesM2[idx][field] = e.target.value;
@@ -850,7 +900,7 @@
   renderLotesM2();
 
   document.getElementById("btn-add-lote").addEventListener("click", () => {
-    lotesM2.push({ codigo: "", paletes: "" });
+    lotesM2.push(novoLoteM2());
     renderLotesM2();
   });
 
@@ -863,12 +913,13 @@
       const rSobraAplicada = ePrimeiro ? rSobra : 0;
       const garrafasRetornoAplicada = ePrimeiro ? garrafasRetorno : 0;
 
-      const rTotal = (lote.paletes * f.rPorPalete) + rSobraAplicada;
+      const rPorPalete = lote.rPorPalete || f.rPorPalete;
+      const rTotal = (lote.paletes * rPorPalete) + rSobraAplicada;
       const garrafasCalculadas = rTotal * f.garrafasPorR;
       const garrafasProvisionadas = garrafasCalculadas + garrafasRetornoAplicada;
 
       return {
-        codigo: lote.codigo, paletes: lote.paletes, rSobraAplicada, rTotal,
+        codigo: lote.codigo, paletes: lote.paletes, rPorPalete, rSobraAplicada, rTotal,
         garrafasCalculadas, garrafasRetornoAplicada, garrafasProvisionadas, ePrimeiro,
       };
     });
@@ -891,7 +942,7 @@
           ${lote.ePrimeiro ? '<span class="badge-ultimo">SOBRA/RETORNO AQUI</span>' : ''}
         </div>
         <div class="lote-card-body">
-          <div class="step"><span>Paletes × R/palete</span><span>${lote.paletes} × ${formato.rPorPalete} = ${lote.paletes * formato.rPorPalete} R</span></div>
+          <div class="step"><span>Paletes × R/palete</span><span>${lote.paletes} × ${lote.rPorPalete} = ${lote.paletes * lote.rPorPalete} R</span></div>
           ${lote.rSobraAplicada ? `<div class="step"><span>+ R sobra do dia anterior</span><span>+ ${lote.rSobraAplicada} R</span></div>` : ''}
           <div class="step"><span>Garrafas (R × garrafas/R)</span><span>${lote.rTotal} × ${formato.garrafasPorR} = ${lote.garrafasCalculadas.toLocaleString("pt-BR")}</span></div>
           ${lote.garrafasRetornoAplicada ? `<div class="step"><span>+ garrafas de retorno</span><span>+ ${lote.garrafasRetornoAplicada.toLocaleString("pt-BR")}</span></div>` : ''}
@@ -912,7 +963,9 @@
       ${cardsHtml}
 
       <div style="margin-top:22px;">
-        ${renderRack(formato, totalR)}
+        ${new Set(lotes.map(l => l.rPorPalete)).size === 1
+          ? renderRack(formato, totalR, lotes[0].rPorPalete)
+          : `<div class="rack-note" style="border-top:none;padding-top:0;">Os lotes têm paletes com configurações diferentes de R (${[...new Set(lotes.map(l => l.rPorPalete))].join(" e ")} R/palete), por isso o painel visual de rack único não é exibido — veja o detalhamento por lote acima.</div>`}
       </div>
     `;
   }
@@ -926,6 +979,7 @@
     const lotesParaCalculo = lotesM2.map(l => ({
       codigo: (l.codigo || "").trim(),
       paletes: parseInt(l.paletes, 10),
+      rPorPalete: parseInt(l.rPorPalete, 10),
     }));
 
     const erro =

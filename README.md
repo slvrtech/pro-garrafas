@@ -13,7 +13,7 @@ acesso interativo.
 
 | Formato | Garrafas por caixa | R por palete | Garrafas por R |
 |---|---|---|---|
-| 1000 ml | 6 | 5 | 217 |
+| 1000 ml | 6 | 5 ou 7 (padrão: 5) | 217 |
 | 414 ml | 12 | 8 | 440 |
 
 Essas premissas estão centralizadas em [`provisionamento/constantes.py`](provisionamento/constantes.py)
@@ -37,9 +37,13 @@ cada um identificado por um código. O cálculo é feito **separadamente por
 lote**:
 
 ```
-R do lote       = paletes do lote × R por palete do formato
+R do lote       = paletes do lote × R por palete do lote
 garrafas do lote = R do lote × garrafas por R do formato
 ```
+
+O palete de 1000 ml pode ter **5 ou 7 R**, e essa configuração é escolhida
+**por lote** (no site, um seletor em cada linha de lote; no CLI, uma pergunta
+por lote). O formato de 414 ml tem sempre 8 R.
 
 A sobra de R e as garrafas de retorno do dia anterior são aplicadas **uma
 única vez, somente no primeiro lote** informado:
