@@ -23,7 +23,8 @@ def escolher_formato() -> str:
     for i, codigo in enumerate(codigos, start=1):
         f = FORMATOS[codigo]
         print(f"  {i}. {f.nome}  ({f.unidades_por_caixa} un/caixa, "
-              f"{f.garrafas_por_r} garrafas/R, {f.r_por_palete} R/palete)")
+              f"{f.garrafas_por_r} garrafas/R, "
+              f"{' ou '.join(str(o) for o in f.opcoes_r_por_palete)} R/palete)")
 
     while True:
         escolha = input("Escolha o formato (número): ").strip()
@@ -51,7 +52,27 @@ def modulo1_menu() -> None:
     print(resultado.resumo())
 
 
-def ler_lotes() -> list[LotePalete]:
+def ler_r_por_palete(codigo_formato: str, codigo_lote: str) -> int:
+    """Pergunta o R por palete do lote quando o formato admite mais de uma
+    configuração (ex.: 1000 ml → 5 ou 7 R). Caso contrário, usa o padrão."""
+    formato = FORMATOS[codigo_formato]
+    opcoes = formato.opcoes_r_por_palete
+    if len(opcoes) == 1:
+        return opcoes[0]
+    texto_opcoes = " ou ".join(str(o) for o in opcoes)
+    while True:
+        valor = input(
+            f"  R por palete do lote '{codigo_lote}' ({texto_opcoes}) "
+            f"[Enter = {formato.r_por_palete}]: "
+        ).strip()
+        if not valor:
+            return formato.r_por_palete
+        if valor.isdigit() and int(valor) in opcoes:
+            return int(valor)
+        print(f"Opção inválida. Informe {texto_opcoes}.")
+
+
+def ler_lotes(codigo_formato: str) -> list[LotePalete]:
     print("\nInforme os lotes de paletes que compõem o provisionamento do dia.")
     lotes: list[LotePalete] = []
     while True:
@@ -64,14 +85,15 @@ def ler_lotes() -> list[LotePalete]:
                 continue
             break
         paletes = ler_inteiro_nao_negativo(f"  Paletes do lote '{codigo}': ")
-        lotes.append(LotePalete(codigo=codigo, paletes=paletes))
+        r_por_palete = ler_r_por_palete(codigo_formato, codigo)
+        lotes.append(LotePalete(codigo=codigo, paletes=paletes, r_por_palete=r_por_palete))
     return lotes
 
 
 def modulo2_menu() -> None:
     print("\n=== Módulo 2: Garrafas provisionadas para a linha de produção ===")
     codigo_formato = escolher_formato()
-    lotes = ler_lotes()
+    lotes = ler_lotes(codigo_formato)
     r_sobra = ler_inteiro_nao_negativo(
         "R que sobraram do dia anterior — aplicado ao PRIMEIRO lote (0 se não houver): "
     )

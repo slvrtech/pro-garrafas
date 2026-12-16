@@ -5,7 +5,8 @@ O provisionamento do dia pode ser formado por um ou mais lotes de
 paletes, cada um identificado por um código. O cálculo é feito
 separadamente para cada lote:
 
-    R do lote        = quantidade de paletes do lote × R por palete do formato
+    R do lote        = quantidade de paletes do lote × R por palete do lote
+                       (o palete de 1000 ml pode ter 5 ou 7 R, por lote)
     garrafas do lote  = R do lote × garrafas por R do formato
 
 A sobra de R e as garrafas de retorno do dia anterior são aplicadas
@@ -16,7 +17,7 @@ uma única vez, somente no PRIMEIRO lote informado:
 """
 
 from dataclasses import dataclass
-from typing import List
+from typing import List, Optional
 
 from constantes import FormatoGarrafa, obter_formato
 
@@ -27,6 +28,9 @@ class LotePalete:
 
     codigo: str
     paletes: int
+    # R por palete deste lote. Se None, usa a configuração padrão do
+    # formato. Para 1000 ml pode ser 5 ou 7.
+    r_por_palete: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -151,7 +155,13 @@ def calcular_garrafas_provisionadas_por_lotes(
         r_sobra_aplicada = r_sobra_dia_anterior if e_primeiro_lote else 0
         garrafas_retorno_aplicada = garrafas_retorno_dia_anterior if e_primeiro_lote else 0
 
-        r_total = (lote.paletes * formato.r_por_palete) + r_sobra_aplicada
+        r_por_palete = (
+            formato.r_por_palete
+            if lote.r_por_palete is None
+            else formato.validar_r_por_palete(lote.r_por_palete)
+        )
+
+        r_total = (lote.paletes * r_por_palete) + r_sobra_aplicada
         garrafas_calculadas = r_total * formato.garrafas_por_r
         garrafas_provisionadas = garrafas_calculadas + garrafas_retorno_aplicada
 
@@ -159,7 +169,7 @@ def calcular_garrafas_provisionadas_por_lotes(
             ResultadoLote(
                 codigo_lote=lote.codigo,
                 paletes=lote.paletes,
-                r_por_palete=formato.r_por_palete,
+                r_por_palete=r_por_palete,
                 r_sobra_aplicada=r_sobra_aplicada,
                 r_total=r_total,
                 garrafas_por_r=formato.garrafas_por_r,
