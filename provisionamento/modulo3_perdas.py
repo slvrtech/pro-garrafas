@@ -5,9 +5,11 @@ Regra de negócio:
     1. garrafas perdidas = garrafas provisionadas (total do dia, Módulo 2)
                             - garrafas produzidas (caixas × garrafas por caixa)
                             - garrafas retornadas / GR-Volta (se houver)
-    2. As garrafas perdidas são SOMADAS à quantidade de garrafas do
-       ÚLTIMO lote, resultando no valor total do último lote:
-           total do último lote = garrafas do último lote + garrafas perdidas
+    2. Total do ÚLTIMO lote (quando o provisionamento tem mais de um lote):
+         a) primeiro acha-se o valor utilizado do último lote:
+              valor utilizado = garrafas produzidas - garrafas do PRIMEIRO lote
+         b) depois somam-se as garrafas perdidas:
+              total do último lote = valor utilizado + garrafas perdidas
     3. O PRIMEIRO lote não tem perda: sua quantidade permanece inalterada.
 
 "Garrafas perdidas" representa o que foi provisionado mas não virou
@@ -30,15 +32,19 @@ class ResultadoPerdas:
     garrafas_provisionadas: int
     gr_volta: int
     garrafas_perdidas: int
-    # Informado apenas quando se quer o total do último lote
-    garrafas_ultimo_lote: Optional[int] = None
+    # Informados apenas quando se quer o total do último lote
+    garrafas_primeiro_lote: Optional[int] = None
+    valor_utilizado_ultimo_lote: Optional[int] = None
     total_ultimo_lote: Optional[int] = None
 
     @property
     def inconsistente(self) -> bool:
         """True quando o resultado é negativo — sinal de que algum dos
         valores informados está incorreto."""
-        return self.garrafas_perdidas < 0
+        return self.garrafas_perdidas < 0 or (
+            self.valor_utilizado_ultimo_lote is not None
+            and self.valor_utilizado_ultimo_lote < 0
+        )
 
     def resumo(self) -> str:
         linhas = [
@@ -51,16 +57,19 @@ class ResultadoPerdas:
             f"Garrafas perdidas (quebradas/jogadas fora): {self.garrafas_perdidas}",
         ]
         if self.total_ultimo_lote is not None:
-            linhas.append(f"Garrafas do último lote: {self.garrafas_ultimo_lote}")
+            linhas.append(f"Garrafas do 1º lote: {self.garrafas_primeiro_lote}")
+            linhas.append(
+                f"Valor utilizado do último lote (produzidas - 1º lote): "
+                f"{self.valor_utilizado_ultimo_lote}"
+            )
             linhas.append(
                 f"Total do último lote (+ perdidas): {self.total_ultimo_lote}"
             )
             linhas.append("(O 1º lote não tem perda e permanece inalterado.)")
         if self.inconsistente:
             linhas.append(
-                "AVISO: resultado negativo — a soma de garrafas produzidas "
-                "e GR-Volta é maior do que o provisionado. "
-                "Confira os valores informados."
+                "AVISO: há resultado negativo — confira os valores informados "
+                "(garrafas produzidas, GR-Volta e garrafas do 1º lote)."
             )
         return "\n".join(linhas)
 
@@ -70,7 +79,7 @@ def calcular_garrafas_perdidas(
     caixas_produzidas: int,
     garrafas_provisionadas: int,
     gr_volta: int = 0,
-    garrafas_ultimo_lote: Optional[int] = None,
+    garrafas_primeiro_lote: Optional[int] = None,
 ) -> ResultadoPerdas:
     """Calcula as garrafas perdidas e, se informado, o total do último lote.
 
@@ -80,10 +89,11 @@ def calcular_garrafas_perdidas(
         garrafas_provisionadas: TOTAL de garrafas provisionadas para a
             linha no dia (soma de todos os lotes, Módulo 2) (>= 0).
         gr_volta: garrafas retornadas no dia, se houver (0 se não houver).
-        garrafas_ultimo_lote: garrafas provisionadas no ÚLTIMO lote
-            (Módulo 2). Se informado, as garrafas perdidas são somadas
-            a ele para obter o total do último lote. O primeiro lote
-            não recebe perdas.
+        garrafas_primeiro_lote: garrafas provisionadas no PRIMEIRO lote
+            (Módulo 2). Informe apenas se o provisionamento teve mais
+            de um lote. Com ele acha-se o valor utilizado do último lote
+            (produzidas - 1º lote) e, somando as garrafas perdidas, o
+            total do último lote. O primeiro lote não recebe perdas.
 
     Raises:
         ValueError: se o formato não existir ou algum valor for negativo.
@@ -94,17 +104,19 @@ def calcular_garrafas_perdidas(
         raise ValueError("A quantidade de garrafas provisionadas não pode ser negativa.")
     if gr_volta < 0:
         raise ValueError("O GR-Volta (garrafas retornadas no dia) não pode ser negativo.")
-    if garrafas_ultimo_lote is not None and garrafas_ultimo_lote < 0:
-        raise ValueError("A quantidade de garrafas do último lote não pode ser negativa.")
+    if garrafas_primeiro_lote is not None and garrafas_primeiro_lote < 0:
+        raise ValueError("A quantidade de garrafas do primeiro lote não pode ser negativa.")
 
     formato = obter_formato(codigo_formato)
 
     garrafas_produzidas = caixas_produzidas * formato.unidades_por_caixa
     garrafas_perdidas = garrafas_provisionadas - garrafas_produzidas - gr_volta
 
-    total_ultimo_lote = (
-        None if garrafas_ultimo_lote is None else garrafas_ultimo_lote + garrafas_perdidas
-    )
+    valor_utilizado_ultimo_lote = None
+    total_ultimo_lote = None
+    if garrafas_primeiro_lote is not None:
+        valor_utilizado_ultimo_lote = garrafas_produzidas - garrafas_primeiro_lote
+        total_ultimo_lote = valor_utilizado_ultimo_lote + garrafas_perdidas
 
     return ResultadoPerdas(
         formato=formato,
@@ -113,18 +125,19 @@ def calcular_garrafas_perdidas(
         garrafas_provisionadas=garrafas_provisionadas,
         gr_volta=gr_volta,
         garrafas_perdidas=garrafas_perdidas,
-        garrafas_ultimo_lote=garrafas_ultimo_lote,
+        garrafas_primeiro_lote=garrafas_primeiro_lote,
+        valor_utilizado_ultimo_lote=valor_utilizado_ultimo_lote,
         total_ultimo_lote=total_ultimo_lote,
     )
 
 
 if __name__ == "__main__":
-    # Exemplo: total provisionado 13.357; último lote 6.076
+    # Exemplo: total provisionado 12.272; 1º lote 7.281
     r = calcular_garrafas_perdidas(
         "1000ml",
-        caixas_produzidas=2100,
-        garrafas_provisionadas=13357,
+        caixas_produzidas=1900,
+        garrafas_provisionadas=12272,
         gr_volta=50,
-        garrafas_ultimo_lote=6076,
+        garrafas_primeiro_lote=7281,
     )
     print(r.resumo())

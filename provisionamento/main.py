@@ -133,19 +133,19 @@ def modulo3_menu() -> None:
     )
 
     texto = input(
-        "Garrafas do ÚLTIMO lote (Módulo 2) para somar as perdas "
-        "(Enter para pular): "
+        "Garrafas do 1º lote (Módulo 2) — informe se houve mais de um lote, "
+        "para calcular o total do último lote (Enter para pular): "
     ).strip().replace(".", "")
     while texto and not texto.isdigit():
         texto = input("Digite um número inteiro válido (ou Enter para pular): ").strip()
-    garrafas_ultimo_lote = int(texto) if texto else None
+    garrafas_primeiro_lote = int(texto) if texto else None
 
     resultado = calcular_garrafas_perdidas(
         codigo_formato,
         caixas_produzidas,
         garrafas_provisionadas,
         gr_volta,
-        garrafas_ultimo_lote,
+        garrafas_primeiro_lote,
     )
 
     print("\n--- Resultado ---")
