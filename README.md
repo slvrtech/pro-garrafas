@@ -53,38 +53,36 @@ R do primeiro lote        += R que sobraram do dia anterior
 garrafas do primeiro lote += garrafas de retorno do dia anterior
 ```
 
+No **último lote utilizado**, o último palete pode estar parcialmente
+utilizado (de 1 até o máximo de R do palete, ex.: 1 a 7). Nesse caso:
+
+```
+R do último lote = (paletes - 1) × R por palete + R utilizados no último palete
+```
+
+Se o campo não for informado, o último palete é considerado completo.
+
 O total do dia é a soma das garrafas provisionadas de todos os lotes.
 
 Implementado em [`provisionamento/modulo2_provisionamento.py`](provisionamento/modulo2_provisionamento.py).
 
-### Módulo 3 — Garrafas retornadas no dia de produção
-Calcula a quantidade de garrafas retornadas, comparando o que foi
-provisionado com o que efetivamente virou caixa ou voltou no dia (GR-Volta):
+### Módulo 3 — Garrafas perdidas no dia de produção
+Calcula as garrafas perdidas (quebradas ou jogadas fora) e o total do
+último lote:
 
 ```
 garrafas produzidas = caixas produzidas × garrafas por caixa do formato
+garrafas perdidas   = garrafas provisionadas (total) - garrafas produzidas - GR-Volta
+total do último lote = garrafas do último lote + garrafas perdidas
 ```
 
-Se o provisionamento do dia foi formado por **mais de um lote** (Módulo 2),
-primeiro se subtrai a quantidade de garrafas do **primeiro lote** das
-garrafas produzidas:
+`GR-Volta` são as garrafas retornadas no dia (se houver). As perdas são
+somadas **apenas ao último lote**; o **primeiro lote não tem perda** e
+permanece com a quantidade calculada no Módulo 2. Informar as garrafas do
+último lote é opcional — sem ele, só as garrafas perdidas são calculadas.
 
-```
-garrafas produzidas (ajustada) = garrafas produzidas - garrafas do 1º lote
-```
-
-Caso contrário (um único lote), a quantidade de garrafas produzidas
-permanece a original. O resultado final é:
-
-```
-garrafas retornadas = garrafas provisionadas - garrafas produzidas (ajustada) - GR-Volta
-```
-
-`GR-Volta` é o campo de garrafas que retornaram no próprio dia (antigo
-"garrafas retornadas" de entrada, renomeado para não se confundir com o
-resultado final). `garrafas provisionadas` e `garrafas do 1º lote`
-normalmente vêm do total e do primeiro lote calculados no Módulo 2 — no
-site, há botões de atalho para reaproveitar esses valores automaticamente.
+`garrafas provisionadas` e `garrafas do último lote` normalmente vêm do
+Módulo 2 — no site, há botões de atalho para reaproveitar esses valores.
 Se o resultado for negativo, o programa e o site sinalizam uma
 inconsistência nos dados informados.
 

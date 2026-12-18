@@ -532,7 +532,7 @@
   <div class="tabs" id="tabs">
     <div class="tab active" data-tab="m1"><span class="num">01</span> R para DEP</div>
     <div class="tab" data-tab="m2"><span class="num">02</span> Garrafas Provisionadas</div>
-    <div class="tab" data-tab="m3"><span class="num">03</span> Garrafas Retornadas</div>
+    <div class="tab" data-tab="m3"><span class="num">03</span> Garrafas Perdidas</div>
   </div>
 
   <!-- ============ MÓDULO 1 ============ -->
@@ -583,6 +583,11 @@
           <label class="field-label">Lotes de paletes</label>
           <div class="lotes-list" id="m2-lotes-list"></div>
           <button type="button" class="btn-add-lote" id="btn-add-lote">+ Adicionar lote</button>
+        </div>
+
+        <div class="field">
+          <label class="field-label">R utilizados no último palete <span class="hint">(do último lote — <span id="m2-r-ultimo-hint">1 a 5</span>; vazio = palete completo)</span></label>
+          <input type="number" id="m2-r-ultimo-palete" min="1" step="1" placeholder="palete completo">
         </div>
 
         <div class="field">
@@ -645,23 +650,24 @@
 
         <div class="field">
           <label class="field-label">
-            Garrafas do 1º lote
-            <span class="hint">(preencher só se houve mais de 1 lote no Módulo 2)</span>
+            Garrafas do último lote
+            <span class="hint">(opcional — recebe as perdas; o 1º lote não tem perda)</span>
           </label>
-          <input type="number" id="m3-primeiro-lote" min="0" step="1" placeholder="0 = um único lote">
+          <input type="number" id="m3-ultimo-lote" min="0" step="1" placeholder="vazio = não calcular">
           <button type="button" class="btn-use-m2" id="btn-use-m2-lote" style="display:none;">
-            Usar 1º lote calculado no Módulo 2 (<span id="btn-use-m2-lote-valor"></span>)
+            Usar último lote calculado no Módulo 2 (<span id="btn-use-m2-lote-valor"></span>)
           </button>
         </div>
 
-        <button class="btn-calc" id="btn-calcular-m3">Calcular Garrafas Retornadas</button>
+        <button class="btn-calc" id="btn-calcular-m3">Calcular Garrafas Perdidas</button>
       </div>
 
       <div class="panel output" id="output-panel-m3">
         <div class="empty-state">
           Informe o formato, as caixas produzidas, o total provisionado para a
-          linha e o GR-Volta (se houver) para calcular a
-          quantidade de garrafas retornadas no dia.
+          linha e o GR-Volta — garrafas retornadas (se houver) — para calcular a
+          quantidade de garrafas perdidas. Informe também as garrafas do último
+          lote para obter o total desse lote.
         </div>
       </div>
     </div>
@@ -728,8 +734,9 @@
   </div>`;
   const EMPTY_STATE_M3 = `<div class="empty-state">
     Informe o formato, as caixas produzidas, o total provisionado para a
-    linha e o GR-Volta (se houver) para calcular a quantidade
-    de garrafas retornadas no dia.
+    linha e o GR-Volta — garrafas retornadas (se houver) — para calcular a
+    quantidade de garrafas perdidas. Informe também as garrafas do último
+    lote para obter o total desse lote.
   </div>`;
 
   function resetOutputM1(){
@@ -742,14 +749,16 @@
     document.getElementById("m2-r-sobra").value = "";
     document.getElementById("m2-garrafas-retorno").value = "";
     lotesM2 = [novoLoteM2()];
+    document.getElementById("m2-r-ultimo-palete").value = "";
     renderLotesM2();
+    atualizarHintUltimoPaleteM2();
   }
   function resetOutputM3(){
     document.getElementById("output-panel-m3").innerHTML = EMPTY_STATE_M3;
     document.getElementById("m3-caixas").value = "";
     document.getElementById("m3-provisionadas").value = "";
     document.getElementById("m3-gr-volta").value = "";
-    document.getElementById("m3-primeiro-lote").value = "";
+    document.getElementById("m3-ultimo-lote").value = "";
     updateBtnUseM2Visibility();
   }
 
@@ -860,6 +869,15 @@
   let lotesM2 = [novoLoteM2()];
 
   const lotesListEl = document.getElementById("m2-lotes-list");
+  // Atualiza a dica "1 a N" do último palete conforme o R/palete do último lote
+  function atualizarHintUltimoPaleteM2(){
+    const f = FORMATOS[estadoFormato.m2];
+    const ultimo = lotesM2[lotesM2.length - 1];
+    const max = (ultimo && parseInt(ultimo.rPorPalete, 10)) || f.rPorPalete;
+    document.getElementById("m2-r-ultimo-hint").textContent = "1 a " + max;
+    document.getElementById("m2-r-ultimo-palete").max = max;
+  }
+
   function renderLotesM2(){
     lotesListEl.innerHTML = "";
     const opcoesR = FORMATOS[estadoFormato.m2].rPorPaleteOpcoes;
@@ -885,6 +903,7 @@
         const idx = Number(e.target.dataset.idx);
         const field = e.target.dataset.field;
         lotesM2[idx][field] = e.target.value;
+        if(field === "rPorPalete") atualizarHintUltimoPaleteM2();
       });
     });
     lotesListEl.querySelectorAll(".btn-remove-lote").forEach(btn => {
@@ -893,20 +912,24 @@
         if(lotesM2.length > 1){
           lotesM2.splice(idx, 1);
           renderLotesM2();
+          atualizarHintUltimoPaleteM2();
         }
       });
     });
   }
   renderLotesM2();
+  atualizarHintUltimoPaleteM2();
 
   document.getElementById("btn-add-lote").addEventListener("click", () => {
     lotesM2.push(novoLoteM2());
     renderLotesM2();
+    atualizarHintUltimoPaleteM2();
   });
 
-  function calcularGarrafasProvisionadasPorLotes(codigoFormato, lotes, rSobra, garrafasRetorno){
+  function calcularGarrafasProvisionadasPorLotes(codigoFormato, lotes, rSobra, garrafasRetorno, rUltimoPalete){
     const f = FORMATOS[codigoFormato];
     const indicePrimeiro = 0;
+    const indiceUltimo = lotes.length - 1;
 
     const resultados = lotes.map((lote, i) => {
       const ePrimeiro = i === indicePrimeiro;
@@ -914,12 +937,18 @@
       const garrafasRetornoAplicada = ePrimeiro ? garrafasRetorno : 0;
 
       const rPorPalete = lote.rPorPalete || f.rPorPalete;
-      const rTotal = (lote.paletes * rPorPalete) + rSobraAplicada;
+      // Último lote: o último palete pode estar parcialmente utilizado (1 a R/palete)
+      const parcial = (i === indiceUltimo && rUltimoPalete != null);
+      const rPaletes = parcial
+        ? (lote.paletes - 1) * rPorPalete + rUltimoPalete
+        : lote.paletes * rPorPalete;
+      const rTotal = rPaletes + rSobraAplicada;
       const garrafasCalculadas = rTotal * f.garrafasPorR;
       const garrafasProvisionadas = garrafasCalculadas + garrafasRetornoAplicada;
 
       return {
-        codigo: lote.codigo, paletes: lote.paletes, rPorPalete, rSobraAplicada, rTotal,
+        codigo: lote.codigo, paletes: lote.paletes, rPorPalete, rPaletes,
+        rUltimoPalete: parcial ? rUltimoPalete : null, rSobraAplicada, rTotal,
         garrafasCalculadas, garrafasRetornoAplicada, garrafasProvisionadas, ePrimeiro,
       };
     });
@@ -942,7 +971,9 @@
           ${lote.ePrimeiro ? '<span class="badge-ultimo">SOBRA/RETORNO AQUI</span>' : ''}
         </div>
         <div class="lote-card-body">
-          <div class="step"><span>Paletes × R/palete</span><span>${lote.paletes} × ${lote.rPorPalete} = ${lote.paletes * lote.rPorPalete} R</span></div>
+          ${lote.rUltimoPalete != null
+            ? `<div class="step"><span>(Paletes − 1) × R/palete + R do último palete</span><span>(${lote.paletes} − 1) × ${lote.rPorPalete} + ${lote.rUltimoPalete} = ${lote.rPaletes} R</span></div>`
+            : `<div class="step"><span>Paletes × R/palete</span><span>${lote.paletes} × ${lote.rPorPalete} = ${lote.rPaletes} R</span></div>`}
           ${lote.rSobraAplicada ? `<div class="step"><span>+ R sobra do dia anterior</span><span>+ ${lote.rSobraAplicada} R</span></div>` : ''}
           <div class="step"><span>Garrafas (R × garrafas/R)</span><span>${lote.rTotal} × ${formato.garrafasPorR} = ${lote.garrafasCalculadas.toLocaleString("pt-BR")}</span></div>
           ${lote.garrafasRetornoAplicada ? `<div class="step"><span>+ garrafas de retorno</span><span>+ ${lote.garrafasRetornoAplicada.toLocaleString("pt-BR")}</span></div>` : ''}
@@ -976,6 +1007,9 @@
     const rSobra = rSobraRaw === "" ? 0 : parseInt(rSobraRaw, 10);
     const garrafasRetorno = garrafasRetornoRaw === "" ? 0 : parseInt(garrafasRetornoRaw, 10);
 
+    const rUltimoRaw = document.getElementById("m2-r-ultimo-palete").value;
+    const rUltimoPalete = rUltimoRaw === "" ? null : parseInt(rUltimoRaw, 10);
+
     const lotesParaCalculo = lotesM2.map(l => ({
       codigo: (l.codigo || "").trim(),
       paletes: parseInt(l.paletes, 10),
@@ -986,6 +1020,12 @@
       lotesParaCalculo.length === 0 ? "Informe ao menos um lote." :
       lotesParaCalculo.some(l => !l.codigo) ? "Todo lote precisa de um código." :
       lotesParaCalculo.some(l => isNaN(l.paletes) || l.paletes < 0) ? "Informe a quantidade de paletes (número inteiro ≥ 0) em todos os lotes." :
+      (rUltimoPalete !== null && (isNaN(rUltimoPalete) ||
+        rUltimoPalete < 1 ||
+        rUltimoPalete > (lotesParaCalculo[lotesParaCalculo.length - 1].rPorPalete || FORMATOS[estadoFormato.m2].rPorPalete))) ?
+        "Os R utilizados no último palete devem estar entre 1 e " + (lotesParaCalculo[lotesParaCalculo.length - 1].rPorPalete || FORMATOS[estadoFormato.m2].rPorPalete) + "." :
+      (rUltimoPalete !== null && lotesParaCalculo[lotesParaCalculo.length - 1].paletes < 1) ?
+        "O último lote precisa ter ao menos 1 palete para informar os R utilizados no último palete." :
       (isNaN(rSobra) || rSobra < 0) ? "A sobra de R do dia anterior deve ser um número inteiro ≥ 0." :
       (isNaN(garrafasRetorno) || garrafasRetorno < 0) ? "As garrafas de retorno devem ser um número inteiro ≥ 0." :
       null;
@@ -995,32 +1035,31 @@
       return;
     }
 
-    const resultado = calcularGarrafasProvisionadasPorLotes(estadoFormato.m2, lotesParaCalculo, rSobra, garrafasRetorno);
+    const resultado = calcularGarrafasProvisionadasPorLotes(estadoFormato.m2, lotesParaCalculo, rSobra, garrafasRetorno, rUltimoPalete);
     renderOutputM2(resultado);
 
     ultimoTotalM2 = {
       formato: estadoFormato.m2,
       total: resultado.totalGarrafas,
-      primeiroLote: resultado.lotes[0].garrafasProvisionadas,
+      ultimoLote: resultado.lotes[resultado.lotes.length - 1].garrafasProvisionadas,
       numLotes: resultado.lotes.length,
     };
     updateBtnUseM2Visibility();
   });
 
-  ["m2-r-sobra", "m2-garrafas-retorno"].forEach(id => {
+  ["m2-r-sobra", "m2-garrafas-retorno", "m2-r-ultimo-palete"].forEach(id => {
     document.getElementById(id).addEventListener("keydown", (e) => {
       if(e.key === "Enter") document.getElementById("btn-calcular-m2").click();
     });
   });
 
   // ---------------------------------------------------------------
-  // Módulo 3 — Garrafas retornadas no dia de produção
-  //   garrafas produzidas = caixas × un./caixa
-  //   SE houve mais de um lote no Módulo 2, primeiro se subtrai a
-  //   quantidade de garrafas do 1º lote das garrafas produzidas.
-  //   garrafas retornadas = provisionadas - produzidas (ajustada) - GR-Volta
+  // Módulo 3 — Garrafas perdidas no dia de produção
+  //   garrafas perdidas = provisionadas (total) - produzidas - GR-Volta
+  //   total do último lote = garrafas do último lote + garrafas perdidas
+  //   (o 1º lote não tem perda)
   // ---------------------------------------------------------------
-  let ultimoTotalM2 = null; // { formato, total, primeiroLote, numLotes } — preenchido após calcular o Módulo 2
+  let ultimoTotalM2 = null; // { formato, total, ultimoLote, numLotes } — preenchido após calcular o Módulo 2
 
   function updateBtnUseM2Visibility(){
     const btnTotal = document.getElementById("btn-use-m2");
@@ -1032,64 +1071,65 @@
 
     if(disponivel){
       valorSpanTotal.textContent = ultimoTotalM2.total.toLocaleString("pt-BR");
-      btnTotal.style.display = "block";
-    } else {
-      btnTotal.style.display = "none";
+      valorSpanLote.textContent = ultimoTotalM2.ultimoLote.toLocaleString("pt-BR");
     }
-
-    if(disponivel && ultimoTotalM2.numLotes > 1){
-      valorSpanLote.textContent = ultimoTotalM2.primeiroLote.toLocaleString("pt-BR");
-      btnLote.style.display = "block";
-    } else {
-      btnLote.style.display = "none";
-    }
+    btnTotal.style.display = disponivel ? "block" : "none";
+    btnLote.style.display = disponivel ? "block" : "none";
   }
 
   document.getElementById("btn-use-m2").addEventListener("click", () => {
     if(ultimoTotalM2) document.getElementById("m3-provisionadas").value = ultimoTotalM2.total;
   });
   document.getElementById("btn-use-m2-lote").addEventListener("click", () => {
-    if(ultimoTotalM2) document.getElementById("m3-primeiro-lote").value = ultimoTotalM2.primeiroLote;
+    if(ultimoTotalM2) document.getElementById("m3-ultimo-lote").value = ultimoTotalM2.ultimoLote;
   });
 
-  function calcularGarrafasRetornadas(codigoFormato, caixasProduzidas, garrafasProvisionadas, grVolta, garrafasPrimeiroLote){
+  function calcularGarrafasPerdidas(codigoFormato, caixasProduzidas, garrafasProvisionadas, grVolta, garrafasUltimoLote){
     const f = FORMATOS[codigoFormato];
     const garrafasProduzidas = caixasProduzidas * f.unidadesPorCaixa;
-    const garrafasProduzidasAjustada = garrafasPrimeiroLote > 0
-      ? garrafasProduzidas - garrafasPrimeiroLote
-      : garrafasProduzidas;
-    const garrafasRetornadas = garrafasProvisionadas - garrafasProduzidasAjustada - grVolta;
+    const garrafasPerdidas = garrafasProvisionadas - garrafasProduzidas - grVolta;
+    const totalUltimoLote = garrafasUltimoLote == null ? null : garrafasUltimoLote + garrafasPerdidas;
     return {
-      formato: f, caixasProduzidas, garrafasProduzidas, garrafasPrimeiroLote,
-      garrafasProduzidasAjustada, garrafasProvisionadas, grVolta, garrafasRetornadas,
+      formato: f, caixasProduzidas, garrafasProduzidas, garrafasProvisionadas,
+      grVolta, garrafasPerdidas, garrafasUltimoLote, totalUltimoLote,
     };
   }
 
   const outputPanelM3 = document.getElementById("output-panel-m3");
   function renderOutputM3(resultado){
     const {
-      formato, caixasProduzidas, garrafasProduzidas, garrafasPrimeiroLote,
-      garrafasProduzidasAjustada, garrafasProvisionadas, grVolta, garrafasRetornadas,
+      formato, caixasProduzidas, garrafasProduzidas, garrafasProvisionadas,
+      grVolta, garrafasPerdidas, garrafasUltimoLote, totalUltimoLote,
     } = resultado;
-    const inconsistente = garrafasRetornadas < 0;
-    const ajusteAplicado = garrafasPrimeiroLote > 0;
+    const n = v => v.toLocaleString("pt-BR");
+    const inconsistente = garrafasPerdidas < 0;
 
     outputPanelM3.innerHTML = `
       <p class="panel-title">Resultado <span>${formato.nome}</span></p>
 
       <div class="result-hero">
-        <div class="value" style="${inconsistente ? 'color:#c0604a;' : ''}">${garrafasRetornadas.toLocaleString("pt-BR")}</div>
-        <div class="label"><b>Garrafas Retornadas</b>resultado final do dia</div>
+        <div class="value" style="${inconsistente ? 'color:#c0604a;' : ''}">${n(garrafasPerdidas)}</div>
+        <div class="label"><b>Garrafas perdidas</b>quebradas ou jogadas fora no dia</div>
       </div>
 
       <div class="steps">
-        <div class="step"><span>Caixas × un./caixa</span><span>${caixasProduzidas} × ${formato.unidadesPorCaixa} = ${garrafasProduzidas.toLocaleString("pt-BR")}</span></div>
-        ${ajusteAplicado ? `<div class="step"><span>− garrafas do 1º lote</span><span>− ${garrafasPrimeiroLote.toLocaleString("pt-BR")} = ${garrafasProduzidasAjustada.toLocaleString("pt-BR")}</span></div>` : ''}
-        <div class="step"><span>Provisionadas − produzidas${ajusteAplicado ? ' (ajustada)' : ''}</span><span>${garrafasProvisionadas.toLocaleString("pt-BR")} − ${garrafasProduzidasAjustada.toLocaleString("pt-BR")} = ${(garrafasProvisionadas - garrafasProduzidasAjustada).toLocaleString("pt-BR")}</span></div>
-        <div class="step"><span>− GR-Volta</span><span>− ${grVolta.toLocaleString("pt-BR")} = ${garrafasRetornadas.toLocaleString("pt-BR")}</span></div>
+        <div class="step"><span>Caixas × un./caixa</span><span>${caixasProduzidas} × ${formato.unidadesPorCaixa} = ${n(garrafasProduzidas)}</span></div>
+        <div class="step"><span>Provisionadas − produzidas</span><span>${n(garrafasProvisionadas)} − ${n(garrafasProduzidas)} = ${n(garrafasProvisionadas - garrafasProduzidas)}</span></div>
+        <div class="step"><span>− GR-Volta</span><span>− ${n(grVolta)} = ${n(garrafasPerdidas)}</span></div>
       </div>
 
-      ${inconsistente ? `<div class="warn-banner">⚠️ Resultado negativo: a soma de garrafas produzidas${ajusteAplicado ? ' (ajustada)' : ''} e GR-Volta é maior do que o provisionado. Confira os valores informados.</div>` : ''}
+      ${totalUltimoLote !== null ? `
+      <div class="rack-title" style="margin-top:22px;margin-bottom:10px;"><span>Total do último lote</span></div>
+      <div class="lote-card">
+        <div class="lote-card-body">
+          <div class="step"><span>Garrafas do último lote</span><span>${n(garrafasUltimoLote)}</span></div>
+          <div class="step"><span>+ garrafas perdidas</span><span>+ ${n(garrafasPerdidas)}</span></div>
+          <div class="step total"><span>Total do último lote</span><span>${n(totalUltimoLote)}</span></div>
+        </div>
+      </div>
+      <div class="rack-note">O 1º lote não tem perda e permanece com a quantidade calculada no Módulo 2.</div>` : ''}
+
+      ${inconsistente ? `<div class="warn-banner">⚠️ Resultado negativo: a soma de garrafas produzidas e GR-Volta é maior do que o provisionado. Confira os valores informados.</div>` : ''}
     `;
   }
 
@@ -1098,14 +1138,14 @@
     const provisionadas = parseInt(document.getElementById("m3-provisionadas").value, 10);
     const grVoltaRaw = document.getElementById("m3-gr-volta").value;
     const grVolta = grVoltaRaw === "" ? 0 : parseInt(grVoltaRaw, 10);
-    const primeiroLoteRaw = document.getElementById("m3-primeiro-lote").value;
-    const primeiroLote = primeiroLoteRaw === "" ? 0 : parseInt(primeiroLoteRaw, 10);
+    const ultimoLoteRaw = document.getElementById("m3-ultimo-lote").value;
+    const ultimoLote = ultimoLoteRaw === "" ? null : parseInt(ultimoLoteRaw, 10);
 
     const erro =
       (isNaN(caixas) || caixas < 0) ? "Informe uma quantidade válida de caixas produzidas (número inteiro ≥ 0)." :
       (isNaN(provisionadas) || provisionadas < 0) ? "Informe uma quantidade válida de garrafas provisionadas (número inteiro ≥ 0)." :
       (isNaN(grVolta) || grVolta < 0) ? "O GR-Volta deve ser um número inteiro ≥ 0." :
-      (isNaN(primeiroLote) || primeiroLote < 0) ? "As garrafas do 1º lote devem ser um número inteiro ≥ 0." :
+      (ultimoLote !== null && (isNaN(ultimoLote) || ultimoLote < 0)) ? "As garrafas do último lote devem ser um número inteiro ≥ 0." :
       null;
 
     if(erro){
@@ -1113,11 +1153,10 @@
       return;
     }
 
-    const resultado = calcularGarrafasRetornadas(estadoFormato.m3, caixas, provisionadas, grVolta, primeiroLote);
-    renderOutputM3(resultado);
+    renderOutputM3(calcularGarrafasPerdidas(estadoFormato.m3, caixas, provisionadas, grVolta, ultimoLote));
   });
 
-  ["m3-caixas", "m3-provisionadas", "m3-gr-volta", "m3-primeiro-lote"].forEach(id => {
+  ["m3-caixas", "m3-provisionadas", "m3-gr-volta", "m3-ultimo-lote"].forEach(id => {
     document.getElementById(id).addEventListener("keydown", (e) => {
       if(e.key === "Enter") document.getElementById("btn-calcular-m3").click();
     });
