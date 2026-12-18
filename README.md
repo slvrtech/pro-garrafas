@@ -73,18 +73,26 @@ Calcula as garrafas perdidas (quebradas ou jogadas fora) e o total do
 ```
 garrafas produzidas = caixas produzidas × garrafas por caixa do formato
 garrafas perdidas   = garrafas provisionadas (total) - garrafas produzidas - GR-Volta
-total do último lote = garrafas do último lote + garrafas perdidas
 ```
 
-`GR-Volta` são as garrafas retornadas no dia (se houver). As perdas são
-somadas **apenas ao último lote**; o **primeiro lote não tem perda** e
-permanece com a quantidade calculada no Módulo 2. Informar as garrafas do
-último lote é opcional — sem ele, só as garrafas perdidas são calculadas.
+`GR-Volta` são as garrafas retornadas no dia (se houver).
 
-`garrafas provisionadas` e `garrafas do último lote` normalmente vêm do
-Módulo 2 — no site, há botões de atalho para reaproveitar esses valores.
-Se o resultado for negativo, o programa e o site sinalizam uma
-inconsistência nos dados informados.
+Quando o provisionamento teve **mais de um lote**, o total do último lote
+é calculado em duas etapas — primeiro o valor utilizado, depois as perdas:
+
+```
+valor utilizado do último lote = garrafas produzidas - garrafas do 1º lote
+total do último lote           = valor utilizado + garrafas perdidas
+```
+
+O **primeiro lote não tem perda** e permanece com a quantidade calculada no
+Módulo 2. Informar as garrafas do 1º lote é opcional — sem ele, só as
+garrafas perdidas são calculadas.
+
+`garrafas provisionadas` e `garrafas do 1º lote` normalmente vêm do Módulo 2
+— no site, há botões de atalho para reaproveitar esses valores. Se algum
+resultado for negativo, o programa e o site sinalizam uma inconsistência nos
+dados informados.
 
 Implementado em [`provisionamento/modulo3_perdas.py`](provisionamento/modulo3_perdas.py).
 
