@@ -14,7 +14,7 @@ Uso:
 from constantes import FORMATOS
 from modulo1_dep import calcular_r_dep
 from modulo2_provisionamento import calcular_garrafas_provisionadas_por_lotes, LotePalete
-from modulo3_perdas import calcular_garrafas_retornadas
+from modulo3_perdas import calcular_garrafas_perdidas
 
 
 def escolher_formato() -> str:
@@ -101,8 +101,20 @@ def modulo2_menu() -> None:
         "Garrafas de retorno do dia anterior — aplicado ao PRIMEIRO lote (0 se não houver): "
     )
 
+    r_max = lotes[-1].r_por_palete or FORMATOS[codigo_formato].r_por_palete
+    texto = input(
+        f"R utilizados no ÚLTIMO palete do último lote '{lotes[-1].codigo}' "
+        f"(1 a {r_max}; Enter = palete completo): "
+    ).strip()
+    r_ultimo_palete = None
+    while texto:
+        if texto.isdigit() and 1 <= int(texto) <= r_max:
+            r_ultimo_palete = int(texto)
+            break
+        texto = input(f"Valor inválido. Informe de 1 a {r_max} (ou Enter): ").strip()
+
     resultado = calcular_garrafas_provisionadas_por_lotes(
-        codigo_formato, lotes, r_sobra, garrafas_retorno
+        codigo_formato, lotes, r_sobra, garrafas_retorno, r_ultimo_palete
     )
 
     print("\n--- Resultado ---")
@@ -110,32 +122,30 @@ def modulo2_menu() -> None:
 
 
 def modulo3_menu() -> None:
-    print("\n=== Módulo 3: Garrafas retornadas no dia de produção ===")
+    print("\n=== Módulo 3: Garrafas perdidas no dia de produção ===")
     codigo_formato = escolher_formato()
     caixas_produzidas = ler_inteiro_nao_negativo("Caixas produzidas no dia: ")
     garrafas_provisionadas = ler_inteiro_nao_negativo(
-        "Garrafas provisionadas para a linha (total do Módulo 2): "
+        "Garrafas provisionadas — TOTAL do dia (Módulo 2): "
     )
     gr_volta = ler_inteiro_nao_negativo(
         "GR-Volta — garrafas retornadas no dia (0 se não houver): "
     )
 
-    mais_de_um_lote = input(
-        "O provisionamento do dia foi formado por mais de um lote? (s/N): "
-    ).strip().lower() == "s"
+    texto = input(
+        "Garrafas do ÚLTIMO lote (Módulo 2) para somar as perdas "
+        "(Enter para pular): "
+    ).strip().replace(".", "")
+    while texto and not texto.isdigit():
+        texto = input("Digite um número inteiro válido (ou Enter para pular): ").strip()
+    garrafas_ultimo_lote = int(texto) if texto else None
 
-    garrafas_primeiro_lote = 0
-    if mais_de_um_lote:
-        garrafas_primeiro_lote = ler_inteiro_nao_negativo(
-            "Garrafas provisionadas apenas no 1º lote (Módulo 2): "
-        )
-
-    resultado = calcular_garrafas_retornadas(
+    resultado = calcular_garrafas_perdidas(
         codigo_formato,
         caixas_produzidas,
         garrafas_provisionadas,
         gr_volta,
-        garrafas_primeiro_lote,
+        garrafas_ultimo_lote,
     )
 
     print("\n--- Resultado ---")
@@ -146,7 +156,7 @@ def menu_principal() -> None:
     opcoes = {
         "1": ("Módulo 1 — Quantidade de R para a máquina DEP", modulo1_menu),
         "2": ("Módulo 2 — Garrafas provisionadas para a linha de produção", modulo2_menu),
-        "3": ("Módulo 3 — Garrafas retornadas no dia de produção", modulo3_menu),
+        "3": ("Módulo 3 — Garrafas perdidas no dia de produção", modulo3_menu),
     }
 
     while True:

@@ -14,6 +14,11 @@ uma única vez, somente no PRIMEIRO lote informado:
 
     R do primeiro lote        += R que sobraram do dia anterior
     garrafas do primeiro lote += garrafas de retorno do dia anterior
+
+No ÚLTIMO lote utilizado, o último palete pode estar parcialmente
+utilizado (entre 1 e o máximo de R do palete, ex.: 1 a 7). Nesse caso:
+
+    R do último lote = (paletes - 1) × R por palete + R utilizados no último palete
 """
 
 from dataclasses import dataclass
@@ -40,18 +45,30 @@ class ResultadoLote:
     codigo_lote: str
     paletes: int
     r_por_palete: int
+    r_paletes: int
     r_sobra_aplicada: int
     r_total: int
     garrafas_por_r: int
     garrafas_calculadas: int
     garrafas_retorno_aplicada: int
     garrafas_provisionadas: int
+    # R utilizados no último palete (só no último lote, quando parcial)
+    r_ultimo_palete_utilizado: Optional[int] = None
 
     def resumo(self) -> str:
+        if self.r_ultimo_palete_utilizado is not None:
+            linha_paletes = (
+                f"  Paletes: ({self.paletes} - 1) × {self.r_por_palete} R/palete + "
+                f"{self.r_ultimo_palete_utilizado} R no último palete = {self.r_paletes} R"
+            )
+        else:
+            linha_paletes = (
+                f"  Paletes: {self.paletes} × {self.r_por_palete} R/palete = "
+                f"{self.r_paletes} R"
+            )
         linhas = [
             f"Lote: {self.codigo_lote}",
-            f"  Paletes: {self.paletes} × {self.r_por_palete} R/palete = "
-            f"{self.paletes * self.r_por_palete} R",
+            linha_paletes,
         ]
         if self.r_sobra_aplicada:
             linhas.append(f"  + R sobra do dia anterior: {self.r_sobra_aplicada}")
@@ -104,6 +121,7 @@ def calcular_garrafas_provisionadas_por_lotes(
     lotes: List[LotePalete],
     r_sobra_dia_anterior: int = 0,
     garrafas_retorno_dia_anterior: int = 0,
+    r_ultimo_palete_utilizado: Optional[int] = None,
 ) -> ResultadoProvisionamentoLotes:
     """Calcula as garrafas provisionadas, separadas por lote de paletes.
 
@@ -121,6 +139,10 @@ def calcular_garrafas_provisionadas_por_lotes(
         garrafas_retorno_dia_anterior: garrafas de retorno do dia
             anterior, aplicado somente ao primeiro lote (0 se não
             houver retorno).
+        r_ultimo_palete_utilizado: quantidade de R efetivamente
+            utilizados no ÚLTIMO palete do ÚLTIMO lote (entre 1 e o R
+            por palete desse lote, ex.: 1 a 7). Se None, o último
+            palete é considerado completo.
 
     Returns:
         ResultadoProvisionamentoLotes com o detalhamento de cada lote
@@ -142,6 +164,7 @@ def calcular_garrafas_provisionadas_por_lotes(
 
     resultados: List[ResultadoLote] = []
     indice_primeiro = 0
+    indice_ultimo = len(lotes) - 1
 
     for i, lote in enumerate(lotes):
         if not lote.codigo or not lote.codigo.strip():
@@ -161,7 +184,24 @@ def calcular_garrafas_provisionadas_por_lotes(
             else formato.validar_r_por_palete(lote.r_por_palete)
         )
 
-        r_total = (lote.paletes * r_por_palete) + r_sobra_aplicada
+        r_ultimo_palete = None
+        if i == indice_ultimo and r_ultimo_palete_utilizado is not None:
+            if lote.paletes < 1:
+                raise ValueError(
+                    f"O último lote ('{lote.codigo}') precisa ter ao menos 1 palete "
+                    "para informar os R utilizados no último palete."
+                )
+            if not 1 <= r_ultimo_palete_utilizado <= r_por_palete:
+                raise ValueError(
+                    f"Os R utilizados no último palete devem estar entre 1 e "
+                    f"{r_por_palete} (informado: {r_ultimo_palete_utilizado})."
+                )
+            r_ultimo_palete = r_ultimo_palete_utilizado
+            r_paletes = (lote.paletes - 1) * r_por_palete + r_ultimo_palete
+        else:
+            r_paletes = lote.paletes * r_por_palete
+
+        r_total = r_paletes + r_sobra_aplicada
         garrafas_calculadas = r_total * formato.garrafas_por_r
         garrafas_provisionadas = garrafas_calculadas + garrafas_retorno_aplicada
 
@@ -170,12 +210,14 @@ def calcular_garrafas_provisionadas_por_lotes(
                 codigo_lote=lote.codigo,
                 paletes=lote.paletes,
                 r_por_palete=r_por_palete,
+                r_paletes=r_paletes,
                 r_sobra_aplicada=r_sobra_aplicada,
                 r_total=r_total,
                 garrafas_por_r=formato.garrafas_por_r,
                 garrafas_calculadas=garrafas_calculadas,
                 garrafas_retorno_aplicada=garrafas_retorno_aplicada,
                 garrafas_provisionadas=garrafas_provisionadas,
+                r_ultimo_palete_utilizado=r_ultimo_palete,
             )
         )
 
